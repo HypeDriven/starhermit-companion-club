@@ -21,6 +21,10 @@ export function usedKeys() {
   for (const a of Object.values(C.ACTIVITIES)) keys.add(a.label);
   for (const a of C.ACHIEVEMENTS) keys.add(a.name);
   for (const j of C.JOURNEY) if (j.intro) keys.add(j.intro);
+  const club = require('../js/club-day.js');
+  for (const season of club.SEASONS) [season.name, season.intro, season.nook.wish].forEach((key) => keys.add(key));
+  for (const decor of Object.values(club.DECOR)) keys.add(decor.name);
+  keys.add(require('../js/club-friends.js').DAY.intro);
   return [...keys].filter((k) => /[A-Za-z]/.test(k) && !k.startsWith('starhermit.')).sort();
 }
 

@@ -17,16 +17,19 @@ import { frame } from "starhermit:engine";
 import * as draw from "starhermit:draw";
 import * as ui from "starhermit:ui";
 import { createImageBitmap, type ImageBitmap } from "starhermit:canvas";
-import { Content as C } from "./classic.ts";
+import { Content as C, Rules as R } from "./classic.ts";
 import * as board from "./board.ts";
 import * as fx from "./fx.ts";
 import { tr } from "./i18n.ts";
 import * as platform from "./platform.ts";
 import {
   SCORE_PARTS, WHY, activityName, app, choose, companionName, copyInvite, hint, lbLine, message, move, playLive, selected,
-  serve, signIn, start, state, tidy,
+  serve, signIn, start, state, tidy, dispatchDayAction, replayDay, undo, canUndo, titleScreen as goHome, nextDay, followingDay, dayNumber, starTurns, result,
 } from "./main.ts";
 import { COLORS } from "./style.ts";
+import { drawSeason, seasonalConfig, seasonalDays } from "./club-day.ts";
+import { NEXT_DOOR, roomWish, visitorAppearance, visitStatus } from "./club-visit.ts";
+import { CLUB_ROTA, drawRota, OUTFIT, ROLE } from "./club-rota.ts";
 
 // ------------------------------------------------------------------ layout
 interface Layout { lw: number; lh: number; sc: number; ox: number; oy: number; phone: boolean; shortLand: boolean; narrow: boolean }
@@ -175,8 +178,13 @@ function titleScreen(L: Layout): void {
       if (plat.length) { ui.widget("", { role: "none", size: { width: 1, height: 4 } }); flow("plat", plat, inner); }
       ui.widget("", { role: "none", size: { width: 1, height: 12 } });
       flow("title-actions", [
-        { id: "btn-play", text: tr("Play"), style: ["btn", "btn-play"], act: start },
+        { id: "btn-play", text: dayNumber(nextDay()) > 1 ? tr("Play day {n}", { n: dayNumber(nextDay()) }) : tr("Play"), style: ["btn", "btn-play"], act: () => start() },
         { id: "btn-settings", text: tr("Settings"), style: ["btn", "btn-secondary"], act: openMenu },
+      ], inner);
+      flow("club-days", [
+        { id: "btn-next-door", text: tr("Next door"), act: () => start(NEXT_DOOR) },
+        { id: "btn-club-rota", text: tr("Club Rota"), act: () => start(CLUB_ROTA) },
+        ...seasonalDays().map(day => ({ id: `btn-season-${day.id}`, text: tr(day.name), act: () => start(seasonalConfig(day.id)) })),
       ], inner);
     }, { align: "center", spacing: 8 });
     track("title-card", r);
@@ -220,23 +228,32 @@ function header(L: Layout, W: number): void {
   const s = state!;
   const nameSize = L.shortLand ? 19.2 : L.phone ? 22.4 : clamp(L.lw * 0.04, 27.2, 41.6);
   const stats = (): void => rich("stats", tr("Served {served} · Turns {turns} · Score {score}"), { served: `${s.fulfilled}/${s.cfg.goal}`, turns: s.tick, score: s.score.total }, "stats", "stats-b");
+  const stakes = (): void => {
+    const left = Math.max(0, s.cfg.missLimit - s.misses);
+    const parts = [tr("Day ends at turn {end} · Misses left: {n}", { end: s.cfg.dayLength, n: left })];
+    if (dayNumber(s.cfg)) parts.push(tr("Three stars by turn {turns}", { turns: starTurns(s.cfg) }));
+    if (s.cfg.gold) parts.push(tr("Gold score: {score}", { score: Number(s.cfg.gold) }));
+    ui.style(__l10nStyle("friend-sub")).id("stakes").paragraph([parts[0], parts.slice(1).join(" · ")].filter(Boolean).join("\n"), L.phone ? W : Math.min(360, W * 0.34));
+  };
   const brand = (): void => {
     ui.column("brand", () => {
       ui.style(__l10nStyle("game-name"), __l10nStyle({ text: { size: nameSize } })).label("Companion Club");
-      ui.style(__l10nStyle("day")).label(tr("Clubhouse Day {n}", { n: 1 }));
+      ui.style(__l10nStyle("day")).label(dayNumber(s.cfg) ? tr("Clubhouse Day {n}", { n: dayNumber(s.cfg) }) : tr(s.cfg.name));
     }, { spacing: 0 });
   };
+  const home = (): void => { button({ id: "btn-home", text: tr("Home"), style: ["btn", "btn-gear"], act: goHome }); };
   const gear = (iconOnly: boolean): void => {
     if (iconOnly) button({ id: "btn-gear", text: tr("Settings"), style: ["btn", "btn-gear", { width: 44, padding: 0 }], act: openMenu, content: () => gearGlyph(20) });
     else button({ id: "btn-gear", text: tr("Settings"), style: ["btn", "btn-gear"], act: openMenu, content: () => ui.row("gear-face", () => { gearGlyph(16); ui.label(tr("Settings")); }, { spacing: 6, align: "center" }) });
   };
   const r = L.phone
     ? ui.column("header", () => {
-      ui.row("header-top", () => { brand(); ui.spacer(); gear(L.narrow); }, { width: W, align: "start" });
+      ui.row("header-top", () => { brand(); ui.spacer(); home(); gear(L.narrow); }, { width: W, align: "start", spacing: 8 });
       ui.widget("", { role: "none", size: { width: 1, height: 4 } });
       stats();
+      stakes();
     }, { width: W, spacing: 0 })
-    : ui.row("header", () => { brand(); ui.spacer(); stats(); ui.spacer(); gear(L.narrow); }, { width: W, align: "center" });
+    : ui.row("header", () => { brand(); ui.spacer(); ui.column("tally", () => { stats(); stakes(); }, { spacing: 2, align: "center" }); ui.spacer(); home(); gear(L.narrow); }, { width: W, align: "center" });
   track("header", r);
 }
 /** ⚙ (no symbol font): a cog drawn in the text colour. */
@@ -290,7 +307,10 @@ function wideBody(L: Layout, W: number, bodyH: number): void {
 /** Phone: the floor on top (its heading hidden), the Friends panel under it. */
 function phoneBody(L: Layout, W: number, bodyH: number): void {
   const sideH = H("side-phone", 330);
-  const floorH = Math.max(180, bodyH - sideH - 16);
+  const rota = !!state?.cfg.clubFriends;
+  const rows = state?.cfg.board.rows ?? 4;
+  const minFloor = rota ? Math.max(180, rows * 44 + (rows - 1) * Math.max(4, Math.min(9, L.lw * 0.01)) + 28) : 180;
+  const floorH = rota ? minFloor : Math.max(minFloor, bodyH - sideH - 16);
   const pad = 10;
   ui.style(__l10nStyle("board-wrap"), __l10nStyle({ width: W, height: floorH, padding: pad })).column("floor", () => {
     const availW = W - pad * 2, availH = floorH - pad * 2;
@@ -300,62 +320,114 @@ function phoneBody(L: Layout, W: number, bodyH: number): void {
       board.buildBoard(B, !L.narrow, L.lw);
     }, { width: availW, align: "center", spacing: 0 });
   }, { spacing: 0 });
-  ui.widget("", { role: "none", size: { width: 1, height: 16 } });
-  const r = ui.style(__l10nStyle("side"), __l10nStyle({ width: W, padding: 16 })).column("side", () => friendsPanel(L, W - 32, true));
-  track("side-phone", r);
+  const gap = rota ? 8 : 16;
+  ui.widget("", { role: "none", size: { width: 1, height: gap } });
+  if (rota) {
+    const controls = ui.style(__l10nStyle("side"), __l10nStyle({ width: W, padding: 8 })).column("rota-phone-controls", () => friendControls(W - 16, playLive()));
+    const availSide = Math.max(1, bodyH - floorH - gap * 2 - controls.height / L.sc);
+    ui.widget("", { role: "none", size: { width: 1, height: gap } });
+    ui.scrollArea("rota-details-scroll", { width: W, height: availSide }, () => {
+      const width = W - 12;
+      ui.style(__l10nStyle("side"), __l10nStyle({ width, padding: 12 })).column("side", () => friendsPanel(L, width - 24, true, false));
+    });
+    return;
+  }
+  const panel = (width: number): void => {
+    const r = ui.style(__l10nStyle("side"), __l10nStyle({ width, padding: 16 })).column("side", () => friendsPanel(L, width - 32, true));
+    track("side-phone", r);
+  };
+  const availSide = Math.max(90, bodyH - floorH - 16);
+  if (sideH > availSide + 1) ui.scrollArea("side-phone-scroll", { width: W, height: availSide }, () => panel(W - 12));
+  else panel(W);
 }
 
 /** The Friends panel: heading, the friends, the message line, the direction pad and the actions. */
-function friendsPanel(L: Layout, w: number, phone: boolean): void {
+function friendsPanel(L: Layout, w: number, phone: boolean, showControls = true): void {
   const s = state!;
   const compact = L.shortLand;
   const live = playLive();
+  const msgSize = compact ? 13.6 : phone ? 14.4 : 16;
+  const minH = (compact ? 1.5 : phone ? 2 : 3) * msgSize * 1.25;
+  const drawMessage = (): void => {
+    ui.column("message-box", () => {
+      ui.style(__l10nStyle("message"), __l10nStyle({ text: { size: msgSize } })).id("message").paragraph(message(), w);
+    }, { width: w, height: minH });
+  };
   ui.column("friends-panel", () => {
-    ui.style(__l10nStyle("h2"), __l10nStyle(compact ? { text: { size: 16 } } : {})).label(tr("Friends"));
-    ui.widget("", { role: "none", size: { width: 1, height: compact ? 6 : 12 } });
+    const current = s.companions.find(c => c.id === selected);
+    if (!showControls) {
+      ui.style(__l10nStyle({ minHeight: 55 })).column("rota-activity", () => {
+        drawRota(s, current, w, live, dispatchDayAction);
+      }, { width: w, spacing: 4, justify: "center" });
+    }
+    ui.style(__l10nStyle("h2"), __l10nStyle(compact || !showControls ? { text: { size: 16 } } : {})).label(tr("Friends"));
+    ui.widget("", { role: "none", size: { width: 1, height: compact || !showControls ? 6 : 12 } });
     const colsN = phone || compact ? Math.max(1, Math.min(s.companions.length, Math.floor((w + 8) / (compact ? 100 : 128)))) : 1;
     const fw = (w - 8 * (colsN - 1)) / colsN;
     ui.grid("friends", () => {
       for (const c of s.companions) {
-        const tint = "#" + ((C.COMPANIONS[c.id]?.color ?? 0) >>> 0).toString(16).padStart(6, "0");
-        const sub = tr("Wants {activity} · {n} patience", { activity: activityName(c.wish?.activity), n: c.wish?.patience ?? "—" });
+        const tint = "#" + ((visitorAppearance(c.id)?.color ?? C.COMPANIONS[c.id]?.color ?? 0) >>> 0).toString(16).padStart(6, "0");
+        const name = activityName(c.wish?.activity);
+        const sub = c.wish
+          ? roomWish(s, c.wish, name) ?? tr("Wants {activity} · {n} patience", { activity: name, n: c.wish.patience })
+          : tr("Resting");
+        const extra = (c.wishes ?? []).map(wish => tr("Wants {activity} · {n} patience", { activity: activityName(wish.activity), n: wish.patience }));
+        const after = R.nextWish(s, c);
+        const then = after ? tr("Then: {activity}", { activity: activityName(after) }) : null;
         const tintBorder: ui.Style = app.look.detailed
           ? { border: { width: { start: 5, top: 1, end: 1, bottom: 1 }, color: { start: tint, top: COLORS.line, end: COLORS.line, bottom: COLORS.line } },
             selected: { border: { color: { start: tint, top: COLORS.accent, end: COLORS.accent, bottom: COLORS.accent } } } }
           : {};
-        const padStyle: ui.Style = phone ? { padding: 6 } : compact ? { padding: 5 } : {};
+        const padStyle: ui.Style = !showControls ? { padding: 6, minHeight: 97 } : phone ? { padding: 6 } : compact ? { padding: 5 } : {};
+        const innerWidth = fw - (!showControls ? 13 : 24);
         if (ui.style(__l10nStyle("friend"), __l10nStyle(tintBorder), __l10nStyle(padStyle), __l10nStyle({ width: fw })).id(`friend-${c.id}`).button(companionName(c.id), {
           selected: c.id === selected,
           disabled: !live,
           content: () => {
             ui.style(__l10nStyle("friend-name")).label(companionName(c.id));
-            ui.style(__l10nStyle("friend-sub"), __l10nStyle(compact ? { text: { size: 12 } } : {})).paragraph(sub, fw - 24);
+            if (c.role) ui.style(__l10nStyle("friend-sub")).paragraph(c.outfit ? tr("{role} · {outfit}", { role: tr(ROLE[c.role]), outfit: tr(OUTFIT[c.outfit]) }) : tr(ROLE[c.role]), innerWidth);
+            ui.style(__l10nStyle("friend-sub"), __l10nStyle(compact || !showControls ? { text: { size: 12 } } : {})).paragraph([...(c.wish || !extra.length ? [sub] : []), ...extra, ...(then ? [then] : [])].join("\n"), innerWidth);
           },
         })) choose(c.id);
       }
     }, { columns: Array.from({ length: colsN }, () => ({ fr: 1 })), gap: 8, width: w });
-    const msgSize = compact ? 13.6 : phone ? 14.4 : 16;
-    const minH = (compact ? 1.5 : phone ? 2 : 3) * msgSize * 1.25;
+    if (!showControls) {
+      ui.widget("", { role: "none", size: { width: 1, height: 6 } });
+      drawMessage();
+      return;
+    }
+    const visitor = visitStatus(s);
+    if (visitor && visitor !== message()) para(visitor, w, ["friend-sub"], "visit-status");
     ui.widget("", { role: "none", size: { width: 1, height: compact ? 6 : 14 } });
-    ui.column("message-box", () => {
-      ui.style(__l10nStyle("message"), __l10nStyle({ text: { size: msgSize } })).id("message").paragraph(message(), w);
-    }, { width: w, ...(minH ? { height: Math.max(minH, H("message-box", 0) > minH ? H("message-box", 0) : minH) } : {}) });
+    drawSeason(s, selected, w, live, dispatchDayAction);
+    drawRota(s, current, w, live, dispatchDayAction);
+    drawMessage();
     ui.widget("", { role: "none", size: { width: 1, height: compact ? 6 : 14 } });
-    const padW = (w - 6 * 3) / 4;
-    ui.row("pad", () => {
-      const dirs: [string, string, "up" | "left" | "down" | "right"][] = [["↑", tr("Move up"), "up"], ["←", tr("Move left"), "left"], ["↓", tr("Move down"), "down"], ["→", tr("Move right"), "right"]];
-      for (const [glyph, name, dir] of dirs) {
-        button({ id: `pad-${dir}`, text: name, act: () => move(dir), disabled: !live, content: () => ui.style(__l10nStyle({ text: { align: "center", size: 17 } })).label(glyph) }, padW);
-      }
-    }, { spacing: 6 });
-    ui.widget("", { role: "none", size: { width: 1, height: 9 } });
-    const aw = (w - 7 * 2) / 3;
-    ui.row("actions", () => {
-      button({ id: "btn-serve", text: tr("Serve wish"), act: serve, disabled: !live }, aw);
-      button({ id: "btn-tidy", text: tr("Tidy"), act: tidy, disabled: !live }, aw);
-      button({ id: "btn-hint", text: tr("Hint"), act: hint, disabled: !live }, aw);
-    }, { spacing: 7 });
+    friendControls(w, live);
   }, { width: w, spacing: 0 });
+}
+
+function friendControls(w: number, live: boolean): void {
+  const padW = (w - 6 * 3) / 4;
+  ui.row("pad", () => {
+    const dirs: [string, string, "up" | "left" | "down" | "right"][] = [["↑", tr("Move up"), "up"], ["←", tr("Move left"), "left"], ["↓", tr("Move down"), "down"], ["→", tr("Move right"), "right"]];
+    for (const [glyph, name, dir] of [dirs[1]!, dirs[0]!, dirs[2]!, dirs[3]!]) {
+      button({ id: `pad-${dir}`, text: name, act: () => move(dir), disabled: !live, content: () => ui.style(__l10nStyle({ text: { align: "center", size: 17 } })).label(glyph) }, padW);
+    }
+  }, { spacing: 6 });
+  ui.widget("", { role: "none", size: { width: 1, height: 9 } });
+  const aw = (w - 7 * 2) / 3;
+  ui.row("actions", () => {
+    button({ id: "btn-serve", text: tr("Serve wish"), act: serve, disabled: !live }, aw);
+    button({ id: "btn-tidy", text: tr("Tidy"), act: tidy, disabled: !live }, aw);
+    button({ id: "btn-hint", text: tr("Hint"), act: hint, disabled: !live }, aw);
+  }, { spacing: 7 });
+  ui.widget("", { role: "none", size: { width: 1, height: 7 } });
+  const uw = (w - 7) / 2;
+  ui.row("redo", () => {
+    button({ id: "btn-undo", text: tr("Undo"), style: ["btn", "btn-secondary"], act: undo, disabled: !live || !canUndo() }, uw);
+    button({ id: "btn-restart", text: tr("Restart day"), style: ["btn", "btn-secondary"], act: replayDay, disabled: !live }, uw);
+  }, { spacing: 7 });
 }
 
 // ------------------------------------------------------------------ results
@@ -370,7 +442,7 @@ function results(L: Layout): void {
   ui.dialog("results", "", true, () => {
     const body = (): void => {
       const r = ui.style(__l10nStyle("result-card"), __l10nStyle({ width: w, padding: pad })).column("result-card", () => {
-        if (resultsArt) {
+        if (resultsArt && t.won) {
           const artH = Math.min(inner * (540 / 960), L.lh * 0.28);
           const img = resultsArt;
           ui.style(__l10nStyle("art")).widget("", {
@@ -383,13 +455,31 @@ function results(L: Layout): void {
         ui.widget("", { role: "none", size: { width: 1, height: 8 } });
         if (why) ui.style(__l10nStyle("result-reason"), __l10nStyle({ text: { align: "center" } })).paragraph(tr(why), inner);
         ui.widget("", { role: "none", size: { width: 1, height: 12 } });
+        if (result) {
+          const got = result.stars;
+          ui.widget("", {
+            role: "image", size: { width: 150, height: 44 },
+            draw: (rr) => {
+              for (let i = 0; i < 3; i++) {
+                const cx = rr.x + rr.width * (i * 2 + 1) / 6, cy = rr.y + rr.height / 2, R = rr.height * 0.46;
+                const pts: [number, number][] = [];
+                for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + j * Math.PI / 5, q = j % 2 ? R * 0.45 : R; pts.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q]); }
+                draw.polygon(pts, i < got ? COLORS.accent : COLORS.line);
+              }
+            },
+          });
+          if (got < 3) ui.style(__l10nStyle("result-reason"), __l10nStyle({ text: { align: "center" } })).paragraph(tr("Three stars: no missed wishes, within {turns} turns.", { turns: starTurns(s.cfg) }), inner);
+          ui.style(__l10nStyle("result-reason"), __l10nStyle({ text: { align: "center" } })).paragraph(result.newBest ? tr("New best score!") : tr("Best score: {score}", { score: result.best }), inner);
+          if (s.cfg.gold) ui.style(__l10nStyle("result-reason"), __l10nStyle({ text: { align: "center" } })).paragraph(t.won && s.score.total >= Number(s.cfg.gold) ? tr("Gold score beaten!") : tr("Gold score: {score}", { score: Number(s.cfg.gold) }), inner);
+          ui.widget("", { role: "none", size: { width: 1, height: 10 } });
+        }
         const parts = SCORE_PARTS.filter(([, k]) => s.score[k]);
         ui.grid("score", () => {
           for (const [label, k] of parts) {
             ui.style(__l10nStyle("score-cell")).label(tr(label));
             ui.style(__l10nStyle("score-cell")).label(String(s.score[k]));
           }
-          ui.cell({ span: 2 }).widget("", { role: "none", size: { width: 1, height: 1 }, style: "score-rule" });
+          if (parts.length) ui.cell({ span: 2 }).widget("", { role: "none", size: { width: 160, height: 1 }, style: "score-rule" });
           ui.style(__l10nStyle("score-total")).label(tr("Total"));
           ui.style(__l10nStyle("score-total")).id("score-total").label(String(s.score.total));
         }, { columns: [{ width: "auto" }, { width: "auto", align: "end" }], gap: { column: 28, row: 6 } });
@@ -398,7 +488,12 @@ function results(L: Layout): void {
           ui.style(__l10nStyle("result-reason"), __l10nStyle({ text: { align: "center" } })).id("result-lb").paragraph(lbLine(), inner);
         }
         ui.widget("", { role: "none", size: { width: 1, height: 14 } });
-        button({ id: "btn-again", text: tr("Play again"), style: ["btn", "btn-again"], act: start });
+        const next = followingDay();
+        flow("result-actions", [
+          ...(next ? [{ id: "btn-next", text: tr("Next day"), style: ["btn", "btn-again"], act: () => start(next) }] : []),
+          { id: "btn-again", text: tr("Play again"), style: ["btn", next ? "btn-secondary" : "btn-again"], act: replayDay },
+          { id: "btn-results-home", text: tr("Home"), style: ["btn", "btn-secondary"], act: goHome },
+        ], inner);
       }, { align: "center", spacing: 0 });
       track("result-card", r);
     };

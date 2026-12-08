@@ -21,6 +21,13 @@ let look: Look | null = null;
 const motes: Mote[] = [];
 let bursts: Particle[] = [];
 let lastT = -1;
+let popups: { x: number; y: number; text: string; life: number }[] = [];
+/** Drops what is still in the air (a new day or an undo). */
+export function clear(): void { popups = []; bursts = []; }
+/** Points rising from a tile (window pixels). */
+export function popup(rect: ui.Rect | null, text: string): void {
+  if (rect) popups.push({ x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.2, text, life: 1.2 });
+}
 
 export function setLook(l: Look): void {
   look = l;
@@ -101,6 +108,14 @@ function paint(): void {
     const a = still ? 0.25 : 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t * 1.2 + m.p * 3));
     draw.circle(m.x * W, m.y * H, m.s * k, hex("#ffddaa", a), { blend: "screen" });
   }
+  for (const p of popups) {
+    p.life -= dt;
+    if (!still) p.y -= 34 * k * dt;
+    const al = Math.max(0, Math.min(1, p.life * 2));
+    draw.text(p.text, p.x + k, p.y + k, { size: 22 * k, weight: "bold", align: "center", color: hex("#000000", al * 0.7) });
+    draw.text(p.text, p.x, p.y, { size: 22 * k, weight: "bold", align: "center", color: hex("#ffe1a0", al) });
+  }
+  popups = popups.filter((p) => p.life > 0);
   // Bursts.
   for (let j = bursts.length - 1; j >= 0; j--) {
     const b = bursts[j]!;

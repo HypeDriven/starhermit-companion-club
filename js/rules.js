@@ -13,11 +13,15 @@
  * earns a together bonus — plan gatherings, not just errands.
  */
 (function (root, factory) {
-  var RNG = (typeof module === 'object' && module.exports) ? require('./rng.js') : root.CCRNG;
-  var api = factory(RNG);
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  var common = typeof module === 'object' && module.exports;
+  var RNG = common ? require('./rng.js') : root.CCRNG;
+  var ClubDay = common ? require('./club-day.js') : root.CCClubDay;
+  var Visit = common ? require('./club-visit.js') : root.CCClubVisit;
+  var Friends = common ? require('./club-friends.js') : root.CCClubFriends;
+  var api = factory(RNG, ClubDay, Visit, Friends);
+  if (common) module.exports = api;
   else root.CCRules = api;
-})(typeof self !== 'undefined' ? self : this, function (RNG) {
+})(typeof self !== 'undefined' ? self : this, function (RNG, ClubDay, Visit, Friends) {
   'use strict';
 
   var STATE_VERSION = 1;
@@ -130,16 +134,33 @@
     return out;
   }
 
-  function drawWish(state, rng) {
-    var acts = activitiesOnBoard(state);
+  function drawWish(state, rng, friend) {
+    var acts = ClubDay.activities(state, activitiesOnBoard(state));
+    if (friend) acts = Friends.offeredActivities(friend, acts);
     var lo = state.cfg.patience[0], hi = state.cfg.patience[1];
     var p = rng.range(lo, hi);
-    return { activity: rng.pick(acts), patience: p, maxPatience: p };
+    var activity = rng.pick(acts);
+    // Journey days plan each friend's wishes ahead, so the next one can be shown.
+    if (friend && friend.wishNo !== undefined) {
+      if (friend.wishNo > 0) activity = plannedWish(state, friend, friend.wishNo);
+      friend.wishNo++;
+    }
+    return { activity: activity, patience: p, maxPatience: p };
+  }
+
+  function plannedWish(state, friend, n) {
+    var acts = activitiesOnBoard(state);
+    return RNG.create(RNG.hashString(state.cfg.seed + ':' + friend.id + ':' + n)).pick(acts);
+  }
+
+  // The activity the friend will wish for after this one (journey days only).
+  function nextWish(state, friend) {
+    return friend.wishNo ? plannedWish(state, friend, friend.wishNo) : null;
   }
 
   // ---------- layout building ----------
 
-  var FIXED_LETTERS = { S: 'snack', P: 'paint', M: 'music', N: 'nap', G: 'garden', R: 'read' };
+  var FIXED_LETTERS = { S: 'snack', P: 'paint', M: 'music', N: 'nap', G: 'garden', R: 'read', W: 'wardrobe' };
 
   function buildFixedGrid(cfg) {
     var grid = [];
@@ -283,10 +304,14 @@
       events: []
     };
 
+    ClubDay.setup(state);
+    Friends.setup(state);
     // Initial wishes for companions that don't have one scripted.
     companions.forEach(function (c) {
-      if (!c.wish && !c.cooldown) c.wish = drawWish(state, rng);
+      if (/^j\d\d$/.test(cfg.id)) c.wishNo = 0;
+      if (!c.wish && !c.cooldown) c.wish = drawWish(state, rng, c);
     });
+    Visit.init(state);
 
     state.rngState = rng.state;
     return state;
@@ -313,12 +338,43 @@
     var ci = companionIndex(state, id);
     if (ci < 0) return INVALID.BAD_COMPANION;
     var c = state.companions[ci];
-    if (!c.wish) return INVALID.NO_WISH;
+    if (!c.wish && !c.wishes?.length) return INVALID.NO_WISH;
     var st = stationAt(state, c.x, c.y);
     if (!st) return INVALID.NOT_ON_STATION;
-    if (st.activity !== c.wish.activity) return INVALID.WRONG_STATION;
+    if (!Friends.canServe(c, st.activity)) return 'role-needed';
+    if (!Friends.wishFor(c, st.activity)) return INVALID.WRONG_STATION;
     if (st.messy) return INVALID.STATION_MESSY;
     return null;
+  }
+
+  function isFriendAction(type) {
+    return type === 'route' || type === 'care-pet' || type === 'station-step' || type === 'wear-outfit';
+  }
+
+  function checkFriendAction(state, cmd) {
+    if (state.terminal) return INVALID.ENDED;
+    if (!state.cfg.clubFriends) return INVALID.BAD_CMD;
+    var c = state.companions[companionIndex(state, cmd.companion)];
+    if (!c) return INVALID.BAD_COMPANION;
+    if (cmd.type === 'route') {
+      if (c.destination?.x === cmd.x && c.destination.y === cmd.y) return 'route-unchanged';
+      return bfsStep(state, c, function (x, y) { return x === cmd.x && y === cmd.y; }) ? null : 'no-route';
+    }
+    if (cmd.type === 'care-pet') return Friends.canCare(state, c) ? null : 'pet-unavailable';
+    var reason = checkServe(state, c.id);
+    if (reason) return reason;
+    var activity = stationAt(state, c.x, c.y).activity;
+    if (cmd.type === 'wear-outfit') return activity === 'wardrobe' && Friends.OUTFITS.includes(cmd.item) && cmd.item !== c.outfit ? null : 'outfit-unavailable';
+    return c.stationStep != null && Friends.steps(state, activity)?.[c.stationStep] === cmd.item ? null : 'choose-station-step';
+  }
+
+  function stepFriend(state, c, dir) {
+    var d = DIRS[dir], from = { x: c.x, y: c.y };
+    c.x += d[0];
+    c.y += d[1];
+    delete c.stationStep;
+    state.events.push({ type: 'move', companion: c.id, from: from, to: { x: c.x, y: c.y }, dir: dir });
+    ClubDay.afterMove(state, c);
   }
 
   function checkTidy(state, id, x, y) {
@@ -343,14 +399,23 @@
         if (checkMove(state, c.id, d) === null)
           out.push({ type: 'move', companion: c.id, dir: d });
       }
-      if (checkServe(state, c.id) === null)
-        out.push({ type: 'serve', companion: c.id });
+      if (checkServe(state, c.id) === null) {
+        var here = stationAt(state, c.x, c.y);
+        if (state.cfg.clubFriends && here.activity === 'wardrobe') {
+          Friends.OUTFITS.filter(function (item) { return item !== c.outfit; }).forEach(function (item) {
+            out.push({ type: 'wear-outfit', companion: c.id, item: item });
+          });
+        } else if (c.stationStep != null) {
+          out.push({ type: 'station-step', companion: c.id, item: Friends.steps(state, here.activity)[c.stationStep] });
+        } else out.push({ type: 'serve', companion: c.id });
+      }
+      if (Friends.canCare(state, c)) out.push({ type: 'care-pet', companion: c.id });
       state.stations.forEach(function (st) {
         if (st.messy && checkTidy(state, c.id, st.x, st.y) === null)
           out.push({ type: 'tidy', companion: c.id, x: st.x, y: st.y });
       });
     });
-    return out;
+    return state.season ? out.concat(ClubDay.commands(state)) : out;
   }
 
   // ---------- resolution ----------
@@ -369,13 +434,20 @@
       finalizeScore(rs);
       return { ok: true, state: rs, events: rs.events };
     }
-    if (cmd.type !== 'move' && cmd.type !== 'serve' && cmd.type !== 'tidy') {
+    var seasonal = ClubDay.handles(cmd.type);
+    var friendAction = isFriendAction(cmd.type);
+    if (cmd.type !== 'move' && cmd.type !== 'serve' && cmd.type !== 'tidy' && !seasonal && !friendAction) {
       return { ok: false, reason: INVALID.BAD_CMD, state: state, events: [] };
     }
 
     var reason = cmd.type === 'move' ? checkMove(state, cmd.companion, cmd.dir)
       : cmd.type === 'serve' ? checkServe(state, cmd.companion)
-      : checkTidy(state, cmd.companion, cmd.x, cmd.y);
+      : seasonal ? ClubDay.check(state, cmd) : friendAction ? checkFriendAction(state, cmd) : checkTidy(state, cmd.companion, cmd.x, cmd.y);
+    if (!reason && cmd.type === 'serve' && state.cfg.clubFriends) {
+      var at = stationAt(state, state.companions[companionIndex(state, cmd.companion)].x, state.companions[companionIndex(state, cmd.companion)].y);
+      if (at.activity === 'wardrobe') reason = 'choose-outfit';
+      else if (state.companions[companionIndex(state, cmd.companion)].stationStep != null) reason = 'choose-station-step';
+    }
     if (reason) return { ok: false, reason: reason, state: state, events: [] };
 
     var s = clone(state);
@@ -387,18 +459,25 @@
     var rng = RNG.create(s.rngState);
     var c = s.companions[companionIndex(s, cmd.companion)];
 
+    var st = c && stationAt(s, c.x, c.y);
+    var steps = st && Friends.steps(s, st.activity);
+    var serving = cmd.type === 'wear-outfit' || cmd.type === 'station-step' && c.stationStep + 1 === steps.length || cmd.type === 'serve' && !steps;
     if (cmd.type === 'move') {
-      var d = DIRS[cmd.dir];
-      var from = { x: c.x, y: c.y };
-      c.x += d[0]; c.y += d[1];
-      s.events.push({ type: 'move', companion: c.id, from: from, to: { x: c.x, y: c.y }, dir: cmd.dir });
-    } else if (cmd.type === 'serve') {
-      var st = stationAt(s, c.x, c.y);
+      delete c.destination;
+      stepFriend(s, c, cmd.dir);
+    } else if (serving) {
+      if (cmd.type === 'wear-outfit') {
+        c.outfit = cmd.item;
+        s.events.push({ type: 'outfit-changed', companion: c.id, item: cmd.item });
+      }
+      delete c.stationStep;
+      var wish = Friends.wishFor(c, st.activity);
       var adjacent = 0;
       s.companions.forEach(function (o) {
         if (o.id !== c.id && Math.abs(o.x - c.x) + Math.abs(o.y - c.y) === 1) adjacent++;
       });
-      var patiencePts = PATIENCE_PT * c.wish.patience;
+      if (Friends.petNearby(s, c)) adjacent++;
+      var patiencePts = PATIENCE_PT * wish.patience;
       var togetherPts = TOGETHER_PT * adjacent;
       var joyfulPts = c.mood >= JOYFUL_MOOD ? JOYFUL_PT : 0;
       s.streak++;
@@ -412,16 +491,25 @@
       s.score.serves++;
       s.fulfilled++;
       c.mood = Math.min(100, c.mood + MOOD_SERVE);
-      var servedActivity = c.wish.activity;
+      var servedActivity = wish.activity;
       s.events.push({
         type: 'serve', companion: c.id, activity: servedActivity,
         cell: { x: c.x, y: c.y }, points: pts,
-        together: adjacent, patience: c.wish.patience, streak: s.streak
+        together: adjacent, patience: wish.patience, streak: s.streak
       });
-      c.wish = null;
-      c.cooldown = s.cfg.cooldown;
+      Friends.clearWish(c, wish, s.cfg.cooldown);
       st.messy = true;
       s.events.push({ type: 'messy', cell: { x: st.x, y: st.y }, activity: st.activity });
+    } else if (cmd.type === 'serve' || cmd.type === 'station-step') {
+      c.stationStep = cmd.type === 'serve' ? 0 : c.stationStep + 1;
+      s.events.push({ type: 'station-game', companion: c.id, activity: st.activity });
+    } else if (cmd.type === 'route') {
+      c.destination = { x: cmd.x, y: cmd.y };
+      s.events.push({ type: 'route-set', companion: c.id, cell: c.destination });
+    } else if (cmd.type === 'care-pet') {
+      Friends.treat(s, c);
+    } else if (seasonal) {
+      ClubDay.apply(s, cmd, c);
     } else { // tidy
       var tst = stationAt(s, cmd.x, cmd.y);
       tst.messy = false;
@@ -429,13 +517,26 @@
       s.events.push({ type: 'tidy', companion: c.id, cell: { x: tst.x, y: tst.y }, activity: tst.activity, points: TIDY_PT });
     }
 
+    if (s.cfg.clubFriends) s.companions.forEach(function (other) {
+      var dest = other.destination;
+      if (!dest || other === c) return;
+      var dir = bfsStep(s, other, function (x, y) { return x === dest.x && y === dest.y; });
+      if (dir) stepFriend(s, other, dir);
+      if (other.x === dest.x && other.y === dest.y) {
+        delete other.destination;
+        s.events.push({ type: 'route-arrived', companion: other.id, cell: dest });
+      }
+    });
+    ClubDay.beforePatience(s);
     // End of turn: patience decay, expiry, cooldowns, new wishes.
     s.companions.forEach(function (o) {
+      if (Visit.isGuest(o)) return;
       if (o.wish) {
         o.wish.patience--;
         if (o.wish.patience <= 0) {
           var expired = o.wish.activity;
-          o.wish = drawWish(s, rng);
+          o.wish = null;
+          o.wish = drawWish(s, rng, o);
           o.mood = Math.max(0, o.mood + MOOD_MISS);
           s.misses++;
           s.streak = 0;
@@ -445,14 +546,30 @@
       } else if (o.cooldown > 0) {
         o.cooldown--;
         if (o.cooldown === 0) {
-          o.wish = drawWish(s, rng);
+          o.wish = drawWish(s, rng, o);
           s.events.push({ type: 'wish-new', companion: o.id, activity: o.wish.activity, patience: o.wish.patience });
+          if (o.wishes && !o.wishes.length) {
+            var extra = drawWish(s, rng, o);
+            o.wishes.push(extra);
+            s.events.push({ type: 'wish-new', companion: o.id, activity: extra.activity, patience: extra.patience });
+          }
         }
       }
+      if (o.wishes) o.wishes = o.wishes.filter(function (wish) {
+        wish.patience--;
+        if (wish.patience > 0) return true;
+        o.mood = Math.max(0, o.mood + MOOD_MISS);
+        s.misses++;
+        s.streak = 0;
+        s.events.push({ type: 'wish-expired', companion: o.id, activity: wish.activity });
+        return false;
+      });
+      if (o.stationStep != null && !Friends.wishFor(o, stationAt(s, o.x, o.y)?.activity)) delete o.stationStep;
     });
+    Visit.afterTurn(s);
 
     // Terminal: goal first, then limits. Victory takes priority.
-    if (s.fulfilled >= s.cfg.goal) {
+    if (s.fulfilled >= s.cfg.goal && ClubDay.requirementMet(s)) {
       if (s.cfg.endless) {
         s.round++;
         s.score.roundBonus += ROUND_BONUS;
@@ -523,23 +640,28 @@
     var i;
 
     // 1) a serve, most urgent wish first.
-    var serves = actions.filter(function (a) { return a.type === 'serve'; });
+    function actionWish(a) {
+      var friend = state.companions[companionIndex(state, a.companion)];
+      return state.cfg.clubFriends ? Friends.wishFor(friend, stationAt(state, friend.x, friend.y).activity) : friend.wish;
+    }
+    var serves = actions.filter(function (a) { return a.type === 'serve' || a.type === 'station-step' || a.type === 'wear-outfit'; });
     if (serves.length) {
       serves.sort(function (a, b) {
-        var wa = state.companions[companionIndex(state, a.companion)].wish;
-        var wb = state.companions[companionIndex(state, b.companion)].wish;
-        return wa.patience - wb.patience;
+        return actionWish(a).patience - actionWish(b).patience;
       });
-      var sc = state.companions[companionIndex(state, serves[0].companion)];
-      return { action: serves[0], why: sc.wish.patience <= 2 ? 'serve-urgent' : 'serve' };
+      return { action: serves[0], why: actionWish(serves[0]).patience <= 2 ? 'serve-urgent' : 'serve' };
+    }
+
+    if (!ClubDay.requirementMet(state)) {
+      var decorate = actions.find(function (a) { return a.type === 'decorate' && a.item === state.cfg.season.requiredItem; });
+      if (decorate) return { action: decorate, why: 'season-decor' };
     }
 
     // 2) a companion standing on a messy station it still wants: tidy it.
     for (i = 0; i < state.companions.length; i++) {
       var c = state.companions[i];
-      if (!c.wish) continue;
       var st = stationAt(state, c.x, c.y);
-      if (st && st.messy && st.activity === c.wish.activity) {
+      if (st && st.messy && Friends.wishFor(c, st.activity)) {
         var t = actions.filter(function (a) {
           return a.type === 'tidy' && a.companion === c.id && a.x === st.x && a.y === st.y;
         })[0];
@@ -548,13 +670,15 @@
     }
 
     // 3) guide the most urgent companion toward a matching free station.
-    var urgent = null;
+    var urgent = null, urgentWish = null;
     for (i = 0; i < state.companions.length; i++) {
       var cc = state.companions[i];
-      if (cc.wish && (!urgent || cc.wish.patience < urgent.wish.patience)) urgent = cc;
+      Friends.wishes(cc).forEach(function (wish) {
+        if (!urgentWish || wish.patience < urgentWish.patience) { urgent = cc; urgentWish = wish; }
+      });
     }
     if (urgent) {
-      var act = urgent.wish.activity;
+      var act = urgentWish.activity;
       var step = bfsStep(state, urgent, function (x, y) {
         if (x === urgent.x && y === urgent.y) return false;
         var st2 = stationAt(state, x, y);
@@ -577,13 +701,14 @@
   function validateCommandShape(cmd, maxLen) {
     if (!cmd || typeof cmd !== 'object') return INVALID.BAD_SHAPE;
     if (JSON.stringify(cmd).length > (maxLen || 512)) return INVALID.BAD_SHAPE;
-    if (cmd.type !== 'move' && cmd.type !== 'serve' && cmd.type !== 'tidy' && cmd.type !== 'resign')
+    if (cmd.type !== 'move' && cmd.type !== 'serve' && cmd.type !== 'tidy' && cmd.type !== 'resign' && !ClubDay.handles(cmd.type) && !isFriendAction(cmd.type))
       return INVALID.BAD_CMD;
     if (cmd.id != null && (typeof cmd.id !== 'string' || cmd.id.length > 64)) return INVALID.BAD_SHAPE;
     if (cmd.type === 'resign') return null;
     if (typeof cmd.companion !== 'string' || cmd.companion.length > 16) return INVALID.BAD_SHAPE;
     if (cmd.type === 'move' && !DIRS[cmd.dir]) return INVALID.BAD_DIR;
-    if (cmd.type === 'tidy' && (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y))) return INVALID.BAD_SHAPE;
+    if ((cmd.type === 'tidy' || cmd.type === 'decorate') && (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y))) return INVALID.BAD_SHAPE;
+    if (cmd.type === 'decorate' && (typeof cmd.item !== 'string' || cmd.item.length > 16)) return INVALID.BAD_SHAPE;
     return null;
   }
 
@@ -603,6 +728,7 @@
     DIRS: DIRS,
     MOOD_START: MOOD_START,
     createGame: createGame,
+    nextWish: nextWish,
     applyCommand: applyCommand,
     checkMove: checkMove,
     checkServe: checkServe,

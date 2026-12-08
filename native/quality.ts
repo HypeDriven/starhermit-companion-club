@@ -7,10 +7,9 @@
 // with the level's particle budget (levelSettings().particles) against the
 // tier's anchor level (quantum, molecular, terrestrial, galactic), at most
 // four times the tier's own and within the browser build's caps (MOTE_CAP,
-// BURST_CAP). The runtime owns the rest of the old Graphics panel: Auto and
-// the level choice, render scale and the pixel-ratio cap, adaptive
-// resolution, the frame-rate limit and readout. The per-category overrides
-// of the old panel are not offered (the runtime's Options choose a level).
+// BURST_CAP). Engine 1.59 owns Auto and Custom render scale, the pixel-ratio
+// cap, device-capped effect buffers and frame pacing. The game's scripted
+// art still follows the tier's caps independently of engine scene effects.
 import { levelSettings, type GraphicsLevel, type LevelSettings, type QualityTier } from "starhermit:engine";
 
 export type Preset = QualityTier;

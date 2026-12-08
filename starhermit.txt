@@ -12,8 +12,8 @@ cover=cover.jpg
 launch=index.html
 engine.api=1
 engine.entry=native/main.ts
-engine.version=1.55.0
-engine.minor=55
+engine.version=1.59.0
+engine.minor=59
 engine.pipelines=async
 engine.capabilities=platform,storage,clipboard
 engine.ray_tracing=auto
@@ -31,6 +31,7 @@ control.serve=KeyS | Serve wish
 control.tidy=KeyT | Tidy
 control.hint=KeyH | Hint
 control.friend=KeyF | Next friend
+control.undo=KeyZ | Undo
 engine.group.up=Club day
 
 # Gamepad defaults: the D-pad or left stick moves the selected friend,
@@ -43,6 +44,7 @@ engine.gamepad.serve=West
 engine.gamepad.tidy=North
 engine.gamepad.hint=Select
 engine.gamepad.friend=RightShoulder+LeftShoulder
+engine.gamepad.undo=LeftTrigger
 
 # Game language (saved per player); Automatic follows the account/device.
 control.localization=F2 | Language

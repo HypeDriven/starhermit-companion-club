@@ -5,14 +5,14 @@
 **Genre:** turn-based routing / errand puzzle with a caretaking fantasy.
 **Players:** 1, local, offline after load.
 **Session length:** one club day of Welcome Mat lasts 7–30 turns, about one to three minutes.
-**Platforms:** a StarHermit engine script game (engine 1.55.0, host API 1.55): played natively by the StarHermit client and in desktop and mobile browsers by the engine's web runtime, portrait and landscape.
+**Platforms:** a StarHermit engine script game (engine 1.59.0, host API 1.59): played natively by the StarHermit client and in desktop and mobile browsers by the engine's web runtime, portrait and landscape.
 **Rendering:** `starhermit:ui` (immediate-mode UI, styles converted from the old CSS) and `starhermit:draw`. The clubhouse floor is a grid of game-drawn `ui.widget` cells; the effects layer (lamp light, dust motes, sparkles) is drawn last from a 0 × 0 placed widget (section 8, Graphics). There is no 3D scene.
 
 ## 1. File map
 
 | Path | Role |
 |---|---|
-| `starhermit.txt` | Manifest: `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.55.0`, `engine.minor=55`, capabilities `platform,storage,clipboard`, the eight actions with keys and gamepad defaults, `server=score-script.js`. |
+| `starhermit.txt` | Manifest: `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.59.0`, `engine.minor=59`, capabilities `platform,storage,clipboard`, the nine actions with keys and gamepad defaults, `server=score-script.js`. |
 | `index.html`, `starhermit-files.json` | The engine's web loader and file index, written by `npm run package` (`starhermit package --web .`); never edited by hand. |
 | `native/main.ts` | Entry module: app state, Play, commands (move / serve / tidy / hint / next friend), messages, sounds, sparkles, recording the day and achievements, leaderboard post, input actions, lifecycle, fixed-step clock. |
 | `native/screens.ts` | Title, club day (header, Friends panel, floor panel), results dialog, toast; layouts per window size. |
@@ -51,9 +51,11 @@ Companion Club is about the small satisfaction of running a room well: everyone 
 
 **Target player:** someone who likes short, calm puzzles (solitaire, tile-routing, cozy management) and wants a complete, readable game in a browser tab, on a phone as much as on a desktop.
 
-**First 60 seconds.** The title screen shows the clubhouse key art, a one-sentence pitch ("Guide clubhouse friends, serve their wishes, and keep every station tidy.") and a single Play button. Play starts stage Welcome Mat immediately: a 4×4 floor with a Snack Counter and an Easel, two friends (Pip the fox, Momo the cat) each with a wish and a patience count of 10–13, and the stage's own intro line in the status area: "Guide a companion with arrow keys or taps. Stand on a station and serve the matching wish." Pip is pre-selected. The first arrow press or pad tap moves Pip one cell and the status line reads `move`; the header shows Turns and Served counting; pressing Serve away from a station answers "Stand on a station to serve." with a knock. The Hint button spells out a concrete action ("Hint: move down with Pip.") and selects that companion, so a stuck player always has a next step. The mechanics of messy stations and tidying appear naturally on the second turn after the first serve (`serve · messy`), with the Tidy button right beside Serve.
+**First 60 seconds.** The title screen shows the clubhouse key art, a one-sentence pitch ("Guide clubhouse friends, serve their wishes, and keep every station tidy.") and a Play button. Play starts stage Welcome Mat immediately: a 4×4 floor with a Snack Counter and an Easel, two friends (Pip the fox, Momo the cat) each with a wish and a patience count of 10–13, and the stage's own intro line in the status area: "Guide a companion with arrow keys or taps. Stand on a station and serve the matching wish." Pip is pre-selected. The first arrow press or pad tap moves Pip one cell and the status line reads `move`; the header shows Turns and Served counting; pressing Serve away from a station answers "Stand on a station to serve." with a knock. The Hint button spells out a concrete action ("Hint: move down with Pip.") and selects that companion, so a stuck player always has a next step. The mechanics of messy stations and tidying appear naturally on the second turn after the first serve (`serve · messy`), with the Tidy button right beside Serve.
 
-**Session shape.** Serve three wishes before turn 30 without five misses, read the results breakdown, press Play again. Because the layout and wishes are seeded, replaying the same stage is a route-optimization exercise: fewer turns means a larger Day bonus, serving early means a larger Patience bonus, serving consecutively grows the Streak bonus, and keeping everyone happy pays a Mood bonus.
+**Feedback.** Station tiles carry their names; each friend wears a bubble showing the wished activity over a patience bar (green, amber, red at 3 or less); a served friend hops; a messy station is tinted and speckled. Under the header counters a line shows the day's last turn, misses left and the three-star turn. The message line says what happened ("Pip served Snack! +165", together and streak bonuses, a missed wish with misses left, a station turning messy, a friend who can serve), and served points float up from the tile.
+
+**Session shape.** Serve three wishes before turn 30 without five misses, read the results breakdown and stars, press Next day. Because the layout and wishes are seeded, replaying the same stage is a route-optimization exercise: fewer turns means a larger Day bonus, serving early means a larger Patience bonus, serving consecutively grows the Streak bonus, and keeping everyone happy pays a Mood bonus.
 
 **Emotional beat.** The moment a wish is served with one turn of patience to spare while a friend stands beside it: the tray clink, the bells, the streak chime and a jump in the score all land on one press.
 
@@ -119,7 +121,7 @@ Total = sum of the eight components; all integers. **Worked example A** (unit te
 
 ## 5. Modes and progression
 
-The UI exposes one mode: **Play**, which always starts `CCContent.JOURNEY[0]` (Welcome Mat, seed 101, 4×4, Snack + Paint, Pip + Momo, patience 10–13, cooldown 2, 30-turn day, goal 3, miss limit 5). Play again restarts the same stage. The header line "Clubhouse Day 1" is a fixed label.
+**Play** starts the first journey day without a star (`nextDay()`; the button reads "Play day N" after day 1). Day 1 is Welcome Mat (seed 101, 4×4, Snack + Paint, Pip + Momo, patience 10–13, cooldown 2, 30-turn day, goal 3, miss limit 5). A won day offers **Next day**; Play again restarts the same day; Home returns to the title. A won day earns one star, plus one for no missed wishes and one for finishing within round(goal × (columns + rows) × 0.4) turns (10 on day 1). Each day also shows a gold score to beat (`GOLD` in `content.js`, 92% of the best a beam search found; none where it found no win). From day 18 the miss limit is at least 4, and from day 19 wishes wait one more turn every three days. From day 4 each wish waits (friends − 2) × 4 + (columns + rows − 8) turns longer than the authored row and the day is 1.2 × as long; the save keeps the best stars and score per day. The title also offers Next door, Club Rota and the seasonal days.
 
 `content.js` carries the full progression as data (versioned `CONTENT_VERSION = 1`, validated by `npm test` to generate connected boards with a legal opening): a 40-stage journey introducing one station or companion at a time with mastery stages at 10/20/30/40; six challenges (`c1`–`c6`) with tighter limits or no assists; three unranked practice presets; an endless Open Club ruleset (goal +2 and day +20 per wave); a daily ruleset derived purely from the UTC date string (`dailyConfig`, `utcDateString`); five scripted tutorial lessons; a decor catalog with a club level (`clubLevel = 1 + floor(owned / 2)`); five cosmetic themes; ten achievement keys. None of these is reachable from the UI today (see "Design intent not yet implemented").
 
@@ -131,11 +133,15 @@ Actions (`starhermit.txt`; players rebind keys and pads in the runtime's Options
 |---|---|---|---|---|
 | Select companion | — (Tab + Enter on a Friends card or the friend's cell) | D-pad focus + South on a card | click / tap a Friends card or the friend's board cell | `choose(id)`: selection ring, "Pip selected.", `select` cue |
 | `friend` Next friend | F | RightShoulder / LeftShoulder | — | selects the next friend in the list (new: gamepads had no way to choose) |
-| `up` `down` `left` `right` Move | arrow keys | D-pad, left stick | the ↑ ← ↓ → pad | `move(dir)` for the selected friend; `step` cue, or `invalid` with the reason |
+| `up` `down` `left` `right` Move | arrow keys | D-pad, left stick | the ← ↑ ↓ → pad; or tap a floor tile or station to walk there | `move(dir)` for the selected friend; `step` cue, or `invalid` with the reason |
 | `serve` | S | West | Serve wish | `serve()`; `serve` / `messy`, plus `together` and `streak` when earned |
 | `tidy` | T | North | Tidy | the first messy station within reach of the selected friend; "No messy station is within reach." when none |
 | `hint` | H | Select | Hint | "Hint: <action> with <name>.", selects that friend, `hint` cue |
 | Play / Play again | Enter on the focused button | South | click / tap | `start()` |
+
+On journey days each friend card also names the wish that follows ("Then: Paint"): after the opening wish, a friend's n-th wish is fixed by the day seed, friend and n (`nextWish`). Walking onto (or tapping a friend on) a messy station they wish for tidies and then serves. A friend who can serve wears a pulsing green ring and tick, and tapping them serves. Tapping a tile walks the selected friend along the shortest open route, one ordinary move command (one turn) at a time; arriving on a station that matches the wish serves it. Tapping a messy station within reach tidies it, and tapping the selected friend on a station serves. In Club Rota a distant tap sets a route instead.
+
+**Undo** (button, Z, left trigger) takes back one command or one whole tap-walk; **Restart day** replays the day from the start. A day with an undo is not posted to the leaderboard. Moving friends slide between tiles.
 
 Game actions work only during a live day (not on the title or results). The arrows move the friend, not the UI's focus (the handler clears focus, as the old page's window keydown did). F1 (or Settings) opens the runtime's Options.
 
@@ -144,10 +150,11 @@ Game actions work only during a live day (not on the title or results). The arro
 `title → club day ⇄ results dialog → club day`. The runtime's Options (Settings button, F1) open over any screen; a hidden window stops the game clock.
 
 - **Title:** the key art fills the window (cover, focus 60 % / 50 %, 55 % opaque, fading to the background toward the bottom; with Colour grade a vignette and warm/cool wash; with Ambient motion a 28 s drift), and a centred card (max 650 px) with the title, the pitch, the account line ("Offline — progress is stored on this device." or "Playing as <name> · progress synced / saving… / cloud sync unavailable"), **Sign in with StarHermit** (signed out) or **Invite a friend** (signed in), **Play** (focused) and **Settings**.
-- **Club day, wide (> 760 px wide, > 500 px tall):** max 1280 px. Header: title + "Clubhouse Day 1", `Served n/goal · Turns t · Score s` (numbers bold), Settings (cog + label; cog only ≤ 700 px). Two columns: the Friends panel (max(250, 0.8 fr): heading, the friend cards with "Wants Snack · 11 patience", the message line, the pad and Serve / Tidy / Hint; it scrolls if taller than the window) and the Clubhouse floor panel (the board centred and fitted to the panel).
+- **Club day, wide (> 760 px wide, > 500 px tall):** max 1280 px. Header: title + "Clubhouse Day N", `Served n/goal · Turns t · Score s` (numbers bold), Home, Settings (cog + label; cog only ≤ 700 px). Two columns: the Friends panel (max(250, 0.8 fr): heading, the friend cards with "Wants Snack · 11 patience", the message line, the pad and Serve / Tidy / Hint; it scrolls if taller than the window) and the Clubhouse floor panel (the board centred and fitted to the panel).
 - **Phone (≤ 760 px wide):** the header stacks (stats under the title, the cog at the top end), the floor panel first (its heading hidden) taking what the Friends panel leaves, friends in two columns, cell names hidden ≤ 700 px (they stay the cells' accessible names).
+- **Club Rota on phones:** stations and walls keep short visible names. The pad and Serve, Tidy, and Hint stay directly below the board. The scrolling panel reserves space for station actions above the friend cards and puts feedback below them. When a station activity is ready, the prompt and Hint identify the Serve wish button and preview the steps. A check marks each finished step. A Tidy badge marks a messy station.
 - **Short landscape (≤ 500 px tall):** compact header, two columns (min 200 px side panel), 8 px paddings, smaller headings and text.
-- **Results:** a modal dialog over the dimmed day (`#130d0be8`): a card (max 520 px; it scrolls when taller than the window) with the results art (≤ 28 % of the window height), "Club day complete!" / "Club day ended", the reason, the non-zero score parts and Total, the leaderboard line when signed in, and **Play again** (focused). Escape does not dismiss it.
+- **Results:** a modal dialog over the dimmed day (`#130d0be8`): a card (max 520 px; it scrolls when taller than the window) with the results art (won days only) (≤ 28 % of the window height), "Club day complete!" / "Club day ended", the reason, the non-zero score parts and Total, the leaderboard line when signed in, and on journey days three stars, the three-star turn target and the best score; then **Next day** (won journey days, focused), **Play again** and **Home**. Escape does not dismiss it.
 - **Toast:** the invite-copy confirmation, bottom centre, 4 s.
 
 Must never be cut off: the header counters, all three action buttons, the pad, the message line, Total and Play again.
@@ -179,7 +186,7 @@ Must never be cut off: the header counters, all three action buttons, the pad, t
 | high | medium | on | on | high | animated | detailed | 56 / 1 |
 | ultra | high | on | on | high | animated | detailed | 90 / 1.5 |
 
-The runtime owns what the old Graphics panel also did: Auto and the level, render scale and pixel-ratio cap, adaptive resolution, the frame-rate limit and readout. The old per-category overrides are not offered.
+The runtime owns Auto and Custom graphics settings, including adaptive resolution, the render scale, the pixel-ratio cap and frame pacing. Companion Club continues to draw its 2D lighting and particles from the active quality tier.
 
 **Visual assets the design calls for:** title key art (clubhouse interior with all four friends and all six stations), a results-screen celebration illustration, a tileable plank texture for the board, a platform cover derived from the key art with the title set in type, plus the existing favicon/icon. All are shipped (section 15).
 
@@ -220,7 +227,7 @@ Nine locales: **en-US, en-GB, es-419, es-ES, de-DE, fr-FR, fr-CA, pt-BR, it-IT**
 
 ## 11. Accessibility
 
-- Every friend card, pad and action button is a UI button; board cells are widgets with the old accessible names ("Row 3, column 2: Pip at Paint, messy"); friend cells are buttons, the rest disabled. Tab / arrows / Enter and the gamepad navigate them; Play and Play again take focus when shown.
+- Every friend card, pad and action button is a UI button; board cells are widgets with the old accessible names ("Row 3, column 2: Pip at Paint, messy"); open tiles and friend cells are buttons. Tab / arrows / Enter and the gamepad navigate them; Play and Play again take focus when shown.
 - Messages (selection, hints, refusals, turn summaries) are announced to screen readers (`ui.announce`), as the old `role="status"` line was.
 - The runtime's interface size, text size, high contrast and reduced motion apply over the game's styles; cell drawing honours high contrast (no gradients) and reduced motion.
 - Colour independence: every companion and station has an icon and a name; messy is a word in the label and a "!" badge.
@@ -231,7 +238,7 @@ Nine locales: **en-US, en-GB, es-419, es-ES, de-DE, fr-FR, fr-CA, pt-BR, it-IT**
 - **Save:** progress (stats, sparkle, achievements) is the engine save `{ v: 1, progress }` (`starhermit:storage` saves: device at once, the cloud slot debounced). A conflict merges both devices' progress (`mergeProgress`: the better of both); a newer save from another device is merged in when it arrives. The browser build's cloud save (the JS SDK's zipped save.json in `game:<slug>`) shows as foreign: its `{ sum, payload }` document is converted (`fromBrowserSave`), merged and saved over it once (`replaceForeign`).
 - **Settings:** the game has no options of its own. The browser build's per-player settings keys (`graphics`, `graphics.gpu.*`, `audio.options`, `ui.language`) are now the runtime's Options and are removed (`settings.removeLegacy`).
 - **Player:** signed out, the title shows the offline line and Sign in (`requestSignIn`); signed in, "Playing as <name> · <sync state>" and **Invite a friend** (copies `inviteLink()` with the clipboard capability; a toast confirms or shows the link).
-- **Leaderboard:** signed in, every finished day (won or lost) posts its total through `score-script.js` (a practice session whose game socket carries `{ type: 'result', scores: { 'high-score': total } }`; integer 0–20,000, higher is better) and the results card shows "Leaderboard rank: #N", "Score posted…" or "Score not posted…". Guests post nothing and see no line.
+- **Leaderboard:** signed in, every finished Welcome Mat day (won or lost) posts its total through `score-script.js` (a practice session whose game socket carries `{ type: 'result', scores: { 'high-score': total } }`; integer 0–20,000, higher is better) and the results card shows "Leaderboard rank: #N", "Score posted…" or "Score not posted…". Guests post nothing and see no line.
 - **Controls:** the manifest's actions; the runtime keeps the player's bindings with their account.
 
 ## 13. Technical architecture
@@ -268,19 +275,19 @@ Nine locales: **en-US, en-GB, es-419, es-ES, de-DE, fr-FR, fr-CA, pt-BR, it-IT**
 
 ## 16. Known limitations
 
-- Only Welcome Mat is playable; the rest of the journey, challenges, practice, daily, endless, tutorial, decor hub and themes are data without UI. Achievements are recorded in the save only (no platform achievements).
+- Challenges, practice, daily, endless, tutorial, decor hub and themes are data without UI. Achievements are recorded in the save only (no platform achievements).
 - Tutorial lesson `t5` in `content.js` places Pip on the Easel while giving him a snack wish, so its scripted serve is impossible; it is not reachable from the UI.
 - No undo; floor and station cells are disabled, so moving is by direction only.
-- "Clubhouse Day 1" is static and the results have no par, star or best-score comparison.
+- There is no day picker: earlier days cannot be revisited once a later one is unlocked.
 - `patience-low` repeats on consecutive turns if different wishes pass through 2 patience.
 - The old Colour grade's saturation / contrast / sepia filter on the art, and the panels' SVG noise texture, have no engine equivalent and are left out.
 - On the web runtime's GPU path, the phone-sized results screen has been seen drawing black in Chrome on an AMD iGPU (Mesa D3D12) at device pixel ratio 2, while software rendering draws it correctly; reported as an engine issue.
 
 ## Design intent not yet implemented
 
-- Mode select exposing journey progression (stars, par turns), challenges, practice presets, daily seed, endless Open Club and the five tutorial lessons.
+- Mode select exposing a day picker, challenges, practice presets, daily seed, endless Open Club and the five tutorial lessons.
 - Fix lesson `t5` (move Pip to the Snack Counter cell or give him a paint wish).
-- Tap-to-move on floor cells with path preview, and undo where `cfg.mechanics.undo` allows.
+- Path preview for tap-to-walk, and undo where `cfg.mechanics.undo` allows.
 - Captions on the message line, a high-contrast companion palette (`colorHC` values exist in `content.js`).
 - Platform achievements for the ten declared keys, a daily leaderboard with the existing tie-break.
 
@@ -292,12 +299,12 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 <!-- regional-localization:end -->
 
-## Engine 1.55.0
+## Engine 1.59.0
 
-Browser play uses the StarHermit 1.55.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.59.0 web runtime on WebGPU, or WebGL 2 where WebGPU is missing. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+Engine 1.59.0 provides device-capped effect budgets and frame pacing in Auto and Custom. Companion Club's scripted 2D art retains the tier-based caps above.

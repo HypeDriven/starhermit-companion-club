@@ -5,12 +5,16 @@
 // this module's exports.
 import { loadClassic } from "starhermit:script";
 
-for (const f of ["js/rng.js", "js/rules.js", "js/content.js", "js/store.js"]) loadClassic(f);
+for (const f of ["js/rng.js", "js/club-day.js", "js/club-visit.js", "js/club-friends.js", "js/rules.js", "js/content.js", "js/store.js"]) loadClassic(f);
 
 // -- The shapes this client reads -------------------------------------------------
 export type Dir = "up" | "down" | "left" | "right";
 export interface Wish { activity: string; patience: number; maxPatience: number }
-export interface Companion { id: string; x: number; y: number; wish: Wish | null; cooldown: number; mood: number }
+export interface Companion {
+  id: string; x: number; y: number; wish: Wish | null; cooldown: number; mood: number;
+  wishes?: Wish[]; role?: "host" | "cook" | "reader"; outfit?: "scarf" | "vest" | null;
+  stationStep?: number; wishNo?: number; destination?: { x: number; y: number };
+}
 export interface Station { x: number; y: number; activity: string; messy: boolean }
 export interface Score {
   serve: number; patienceBonus: number; togetherBonus: number; streakBonus: number; tidy: number;
@@ -23,13 +27,14 @@ export interface Cfg {
 export interface State {
   v: number; cfg: Cfg; tick: number; grid: (0 | "#" | string)[][]; stations: Station[]; companions: Companion[];
   score: Score; streak: number; fulfilled: number; misses: number; terminal: { reason: string; won: boolean } | null;
+  pet?: { x: number; y: number; restedUntil: number };
 }
 export interface GameEvent { type: string; companion?: string; cell?: { x: number; y: number }; together?: number; streak?: number; [key: string]: unknown }
-export interface Command { type: "move" | "serve" | "tidy" | "resign"; companion?: string; dir?: Dir; x?: number; y?: number; atMs?: number }
+export interface Command { type: "move" | "serve" | "tidy" | "resign" | "decorate" | "serve-nook" | "route" | "care-pet" | "station-step" | "wear-outfit"; companion?: string; dir?: Dir; x?: number; y?: number; item?: string; atMs?: number }
 export interface Outcome { ok: boolean; reason?: string; state: State; events: GameEvent[] }
 
 export interface Progress {
-  achievements: Record<string, number>; sparkle: number; sparkleEarned: number;
+  achievements: Record<string, number>; journeyStars: Record<string, number>; journeyBest: Record<string, number>; sparkle: number; sparkleEarned: number;
   stats: { rounds: number; wins: number; serves: number; wishesMissed: number; bestStreak: number; playMs: number };
   [key: string]: unknown;
 }
@@ -37,6 +42,7 @@ export interface Doc { v: number; progress: Progress }
 
 interface RulesApi {
   createGame(cfg: Cfg): State;
+  nextWish(s: State, friend: Companion): string | null;
   applyCommand(s: State, cmd: Command): Outcome;
   hint(s: State): { action: Command; why: string } | null;
 }

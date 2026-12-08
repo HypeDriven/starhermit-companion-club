@@ -35,7 +35,8 @@
     music:  { label: 'Music',  icon: '\u{1F941}', color: 0xe8a84b, colorHC: 0xb7791f, station: 'Drum Kit' },
     nap:    { label: 'Nap',    icon: '\u{1F4A4}', color: 0x6f8fb8, colorHC: 0x3949ab, station: 'Beanbag' },
     garden: { label: 'Garden', icon: '\u{1F331}', color: 0x5d9c59, colorHC: 0x17a398, station: 'Planter' },
-    read:   { label: 'Read',   icon: '\u{1F4D6}', color: 0xb8734f, colorHC: 0x6d4c41, station: 'Bookcase' }
+    read:   { label: 'Read',   icon: '\u{1F4D6}', color: 0xb8734f, colorHC: 0x6d4c41, station: 'Bookcase' },
+    wardrobe: { label: 'Outfit', color: 0xd5a5bb, colorHC: 0xb91767, station: 'Wardrobe' }
   };
 
   // ---------- themes (cosmetic only: materials, light, ambience) ----------
@@ -79,7 +80,7 @@
   // [id, name, seed, cols, rows, activities[], blocked, nCompanions,
   //  patienceLo, patienceHi, cooldown, dayLength(turns), goal, missLimit, themeIdx, intro]
   var J = [
-    ['j01','Welcome Mat',     101,4,4,['snack','paint'],                      0,2,10,13,2,30, 3,5,0,'Guide a companion with arrow keys or taps. Stand on a station and serve the matching wish.'],
+    ['j01','Welcome Mat',     101,4,4,['snack','paint'],                      0,2,10,13,2,30, 3,5,0,'Tap a station to walk your friend there. A matching wish is served on arrival; tap a messy station to tidy it.'],
     ['j02','Second Breakfast',102,4,4,['snack','paint'],                      0,2,10,13,2,32, 4,5,0,''],
     ['j03','First Jam',       103,4,5,['snack','paint','music'],              0,2,10,13,2,36, 4,5,0,'A new station: the Drum Kit. Music wishes need it.'],
     ['j04','Sofa in the Way', 104,4,5,['snack','paint','music'],              1,2,10,13,2,36, 5,5,0,'Furniture blocks the floor. Route around it.'],
@@ -121,9 +122,14 @@
     ['j40','Star Clubhouse',  140,7,7,['snack','paint','music','nap','garden','read'],12,4,7,10,2,78,20,2,0,'MASTERY: the definitive club day. Good luck.']
   ];
 
+  // Gold score per journey day: 92% of the best a beam search found (0: none).
+  var GOLD = [920,1180,1130,1370,1570,1660,1760,1900,1940,1780,2110,2320,2040,2360,2440,2370,2620,2850,0,2650,3450,3310,3590,3790,3530,3730,0,3510,4020,0,0,4510,0,0,4620,0,0,0,4940,0];
+
   function expandLevel(row, idx) {
     var nComp = row[7];
     var parTurns = Math.ceil(row[12] * 4.2);
+    // From day 4 wishes wait longer on bigger floors and with more friends, since one friend moves per turn.
+    var wait = idx >= 3 ? (nComp - 2) * 4 + (row[3] + row[4] - 8) + Math.max(0, Math.floor((idx - 15) / 3)) : 0;
     return {
       id: row[0], version: CONTENT_VERSION, kind: 'journey', index: idx,
       name: row[1], seed: row[2],
@@ -133,12 +139,13 @@
       blocked: row[6],
       companions: COMPANION_ORDER.slice(0, nComp),
       fixedCompanions: null,
-      patience: [row[8], row[9]],
+      patience: [row[8] + wait, row[9] + wait],
       cooldown: row[10],
-      dayLength: row[11],
+      dayLength: idx >= 3 ? Math.round(row[11] * 1.2) : row[11],
       goal: row[12],
-      missLimit: row[13],
+      missLimit: idx >= 17 ? Math.max(4, row[13]) : row[13],
       goalStep: 0, dayBonusTurns: 0,
+      gold: GOLD[idx],
       par: { turns: parTurns, timeSec: parTurns * 4 },
       mechanics: { undo: true, hint: true },
       endless: false,

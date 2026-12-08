@@ -1,0 +1,93 @@
+# viewport 390x844
+until 300 Club Rota
+frames 20
+touch =Club Rota
+until 160 Served 0/5
+frames 15
+expect Host
+expect Cook
+expect Reader
+expect Wants Outfit
+expect Wants Paint
+save rota-opening-roles-and-wishes
+touch =Row 2, column 2: Wall
+until 120 Furniture blocks the way.
+expect Turns 0
+touch =Row 4, column 2: Paint
+until 120 Turns 1
+expect Pip will walk toward Paint on later turns.
+frames 10
+save rota-route-set
+touch =Momo
+# Use the same fixed D-pad coordinates later, after activity and score messages.
+touch 73 387
+until 120 Turns 2
+expect Tap Serve wish to start: Mix → Plate.
+frames 8
+save rota-pip-walks-while-momo-moves
+touch =Hint
+expect Turns 2
+expect Tap Serve wish to start: Mix → Plate.
+touch 73 456
+until 120 Next: Mix
+expect Served 0/5
+frames 12
+save rota-snack-controls
+touch =Plate
+until 120 Choose the next station action.
+expect Turns 3
+touch =Mix
+until 120 Next: Plate
+expect Mix complete
+expect Served 0/5
+save rota-mix-complete
+touch =Plate
+until 120 Served 1/5
+expect Momo served Snack!
+expect Tap Tidy to clean Snack.
+expect =165
+frames 10
+save rota-snack-scored
+touch =Row 4, column 2: Pip at Paint
+frames 10
+save rota-pip-arrived-at-paint
+touch =Lumi
+touch =Give Clover a treat
+until 120 Turns 6
+frames 12
+save rota-clover-fed
+touch =Move down
+touch =Serve wish
+until 120 Served 2/5
+touch =Pip
+touch =Serve wish
+until 120 Served 3/5
+expect Wants Outfit
+touch =Row 1, column 1: Outfit
+touch =Lumi
+touch 73 387
+touch =Move left
+touch 73 456
+until 120 That station needs a different role.
+expect Turns 12
+frames 10
+save rota-role-enforced
+touch =Tidy
+touch =Move right
+until 120 Turns 14
+touch =Row 1, column 1: Pip at Outfit
+touch =Scarf
+until 120 Served 4/5
+expect Host · Scarf
+frames 10
+save rota-outfit-changed
+touch =Momo
+touch =Tidy
+touch =Serve wish
+until 120 Next: Mix
+touch =Mix
+until 120 Next: Plate
+touch =Plate
+until 120 Club day complete!
+frames 20
+save rota-won
