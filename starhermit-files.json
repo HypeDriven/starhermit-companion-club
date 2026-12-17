@@ -131,7 +131,7 @@
     "favicon.png.ktx2": {"sha256": "25d4b4ad4b2b07f42eeb699bda4f21e610525fa152a901565ae42601a8197474", "size": 87776},
     "icon.png": {"sha256": "de7a8898a751ab452618627361ef6ef4130137ae36e5c741f53a9f793231b420", "size": 8639},
     "icon.png.ktx2": {"sha256": "25d4b4ad4b2b07f42eeb699bda4f21e610525fa152a901565ae42601a8197474", "size": 87776},
-    "index.html": {"sha256": "0ad2d4b19bd5ca56c95c6d8490e20b7330207e193e941ebd8b795d91b5bf1d34", "size": 1787},
+    "index.html": {"sha256": "9b045a5ce2fe93cadacee4957b80702d5ca7f4986b7c738091352205b65224b1", "size": 1787},
     "js/club-day.js": {"sha256": "a7075e56307b28c2fdf0fbb9fec8a40e18151b1428f280853b690d6292084087", "size": 6575},
     "js/club-friends.js": {"sha256": "60db102daa3646e2c5d2efebb183190f2a62d444cc4d0f0ace8a436adaa2d2e5", "size": 3515},
     "js/club-visit.js": {"sha256": "2ea1c8c5e01d07e64c0ed57ba9bb22a20a36c02291437c4ad52cea2891bb27c5", "size": 3796},
@@ -152,10 +152,10 @@
     "native/l10n/menu.ts": {"sha256": "fc100eedcc093719d7aadf6e211916bdbd3787b4e7be5866978bb36b3a1570af", "size": 6317},
     "native/main.ts": {"sha256": "bf05c15b8f400d6a01d0004bb2cfbbb7e4a31a0e867c89f821493bb1681ad39b", "size": 23474},
     "native/platform.ts": {"sha256": "36a9cebd96f33c3c70fce044d8c902386f65f18c48c81e9ad7ab26931f3d9867", "size": 5544},
-    "native/quality.ts": {"sha256": "dd57b3cfd46b91f885e7426b868583edb1929974046131f64fabda7dffe256bb", "size": 3501},
+    "native/quality.ts": {"sha256": "aa62f4006c2c565d7983b414ee00dccc6c82834365cf0e69c02868e47e92b043", "size": 3501},
     "native/screens.ts": {"sha256": "d14ecd8637d9ad3c79d81b03c11f821a2e0327e50bac4b9e01cce0e182bdd683", "size": 29992},
     "native/style.ts": {"sha256": "f8bec61c4765e8c30f239c82d04a30260a60b67fcc16be0f4326493c0e7b789d", "size": 4638},
-    "publication.json": {"sha256": "dfadc6b7eb247b2ac2b1c1487a975297fd16f1c8e332c07960726d601bcf3a64", "size": 4320},
+    "publication.json": {"sha256": "c40b10b737c0df310c7f21cdfa972e89094db151ef1a2fd452f8e3b06b341410", "size": 4391},
     "score-script.js": {"sha256": "2dbfcf68f98b1c687e6c9539fc400ce5cb22a6bf598881342b55383d22db8948", "size": 2486},
     "sfx/ambience-clubhouse.opus": {"sha256": "47847fb2857c3b4840812db21c1fef83b37630aabba4200936606d28934ff4f2", "size": 129986},
     "sfx/day-late-block.opus": {"sha256": "3a35d80fb6097fb2ab950974e9f8b76f6f30664f23866feb66d65b234cb7d6ea", "size": 10666},
@@ -180,7 +180,7 @@
     "sfx/undo-rewind.opus": {"sha256": "fa0c0b7529276cf2d8745c425d408b87609f7e1e97feadc1aa2ee2efc7970147", "size": 11633},
     "sfx/win-fanfare.opus": {"sha256": "f2c7276448eb6ba9b276fc1daa7333b3338585e9b545dd011c09c76c9f1ea149", "size": 39129},
     "sfx/wish-new-plink.opus": {"sha256": "75668b7d5f745eae4e936303493ace82a5c2d285941857a313bd3d2c93d8ac4b", "size": 11791},
-    "starhermit.txt": {"sha256": "3ec7804b33335f5ef4944669e38197490101cf1d111d4a5523c6fe18642739fc", "size": 1993}
+    "starhermit.txt": {"sha256": "2ba623a8f5e2f63e123b0e5b02c38d4aef15a9ff9b75b6a165409d4c331e4c84", "size": 1993}
   },
   "excluded": ["README.md", "assets/localization/common.json", "assets/strings.json", "coverart.png", "node_modules/", "out/", "package-lock.json", "package.json", "server.js", "sfx/manifest.md", "sfx/manifest.txt", "spec.md", "tests/", "todo.md", "tools/", "tsconfig.json"],
   "format": 1
