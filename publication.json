@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:00:59.488035+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-16T18:02:51.022489+00:00",
+    "coverArtUpdatedAt": "2026-12-17T09:27:50.267203+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-16T18:02:51.009498+00:00",
+      "deployedAt": "2026-12-17T09:27:50.253617+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.59.0",
+      "engineVersion": "1.62.0",
       "deployWarning": null
     },
     "description": "Guide clubhouse friends to the stations they need, fulfill their wishes, and keep the club tidy and happy.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-16T18:02:51.161Z",
-  "sourceCommit": "e097723ce7439c84a595ea8ed9c91e36d9f39efd",
-  "bytesReceived": 3289522,
-  "archiveSha256": "319a43c7bf6ce26801e35512eb535d93d52e33195af1e52f646041456327cd1c",
+  "publishedAt": "2026-12-17T09:27:50.385Z",
+  "sourceCommit": "13b027268963536c850c78554b91a490a330070d",
+  "bytesReceived": 3289531,
+  "archiveSha256": "c197006f369a75e986537e1f7626b09ff5f12f4421e12071896803c9b3d4ffa4",
   "indexSha256": "5fdaceaa2449cf7c8c26f2470148c18a08189275ae626155be9f08f9e533179e",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 3289522,
+    "bytesReceived": 3289531,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.59.0",
+    "engineVersion": "1.62.0",
     "deployWarning": null
   },
   "liveVerification": {
